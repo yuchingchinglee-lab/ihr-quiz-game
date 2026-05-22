@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>主持人控制台</title>
+
+<link rel="stylesheet" href="style.css">
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>主持人控制台</h1>
+
+<div class="card">
+
+<h2>主持人登入</h2>
+
+<input
+id="pw"
+type="password"
+placeholder="輸入主持人密碼">
+
+<br>
+
+<button onclick="loginAdmin()">
+進入控制台
+</button>
+
+</div>
+
+<div
+id="adminPanel"
+class="hidden">
+
+<div
+id="statusBox"
+class="card">
+
+等待載入...
+
+</div>
+
+<button onclick="startGame()">
+
+開始遊戲
+
+</button>
+
+<button
+class="secondary"
+onclick="nextQuestion()">
+
+下一題
+
+</button>
+
+<button
+class="danger"
+onclick="resetGame()">
+
+Reset
+
+</button>
+
+<div
+id="resultBox"
+class="card">
+
+</div>
+
+</div>
+
+</div>
+
+<script type="module">
+
+import {
+db,
+ref,
+set,
+update,
+remove,
+onValue
+}
+from "./firebase.js";
+
+const PASSWORD="iHR888";
+
+const panel=
+document.getElementById(
+"adminPanel"
+);
+
+const statusBox=
+document.getElementById(
+"statusBox"
+);
+
+const resultBox=
+document.getElementById(
+"resultBox"
+);
+
+if(
+sessionStorage.getItem(
+"admin"
+)=="yes"
+){
+
+showPanel();
+
+}
+
+window.loginAdmin=
+function(){
+
+const pw=
+document.getElementById(
+"pw"
+).value;
+
+if(
+pw!==PASSWORD
+){
+
+alert("密碼錯誤");
+
+return;
+
+}
+
+sessionStorage.setItem(
+"admin",
+"yes"
+);
+
+showPanel();
+
+};
+
+function showPanel(){
+
+panel.classList.remove(
+"hidden"
+);
+
+listenState();
+
+}
+
+function listenState(){
+
+onValue(
+ref(
+db,
+"gameState"
+),
+
+(snap)=>{
+
+const s=
+snap.val()||{};
+
+statusBox.innerHTML=
+
+`
+<h2>
+狀態:
+${s.status||"login"}
+</h2>
+
+<p>
+題號:
+${s.currentQuestion||0}
+</p>
+
+<div class='score'>
+
+DK:
+${s.DKScore||0}
+
+SH:
+${s.SHScore||0}
+
+</div>
+`;
+
+}
+
+);
+
+}
+
+window.startGame=
+async function(){
+
+await set(
+ref(
+db,
+"gameState"
+),
+{
+status:"playing",
+currentQuestion:1,
+DKScore:0,
+SHScore:0
+}
+);
+
+resultBox.innerHTML=
+"遊戲開始";
+
+};
+
+window.nextQuestion=
+async function(){
+
+await update(
+ref(
+db,
+"gameState"
+),
+{
+currentQuestion:
+Date.now()
+}
+);
+
+const snapValue=
+await fetchQuestionNo();
+
+await update(
+ref(
+db,
+"gameState"
+),
+{
+currentQuestion:
+snapValue+1
+}
+);
+
+};
+
+async function fetchQuestionNo(){
+
+return new Promise(
+(resolve)=>{
+
+onValue(
+ref(
+db,
+"gameState/currentQuestion"
+),
+(s)=>{
+
+resolve(
+s.val()||1
+);
+
+},
+{
+onlyOnce:true
+}
+);
+
+});
+
+}
+
+window.resetGame=
+async function(){
+
+if(
+!confirm(
+"確定清空所有資料?"
+)
+)return;
+
+await remove(
+ref(
+db,
+"players")
+);
+
+await remove(
+ref(
+db,
+"answers")
+);
+
+await set(
+ref(
+db,
+"teamCounts"),
+{
+DK:0,
+SH:0
+}
+);
+
+await set(
+ref(
+db,
+"gameState"),
+{
+status:"login",
+currentQuestion:0,
+DKScore:0,
+SHScore:0
+}
+);
+
+resultBox.innerHTML=
+"已Reset";
+
+};
+
+</script>
+
+</body>
+</html>

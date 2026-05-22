@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第一屆 iHR 問答對抗賽</title>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>第一屆 iHR 問答對抗賽</h1>
+
+<div id="loginBox">
+
+<h2>玩家登入</h2>
+
+<input
+id="employeeId"
+placeholder="請輸入工號">
+
+<input
+id="nickname"
+placeholder="請輸入暱稱">
+
+<br>
+
+<button id="loginBtn">
+登入遊戲
+</button>
+
+</div>
+
+<div
+id="gameBox"
+class="hidden">
+
+<h2 id="welcome"></h2>
+
+<div
+class="score"
+id="scoreBoard">
+
+DK：0 SH：0
+
+</div>
+
+<div
+id="questionBox"
+class="card">
+
+等待主持人開始...
+
+</div>
+
+</div>
+
+</div>
+
+<script type="module">
+
+import {
+db,
+ref,
+get,
+set,
+onValue,
+runTransaction
+}
+from "./firebase.js";
+
+const loginBox=document.getElementById("loginBox");
+const gameBox=document.getElementById("gameBox");
+
+const loginBtn=document.getElementById("loginBtn");
+
+const welcome=document.getElementById("welcome");
+
+const scoreBoard=document.getElementById("scoreBoard");
+
+const questionBox=document.getElementById("questionBox");
+
+let employeeId=
+localStorage.getItem("employeeId")||"";
+
+let nickname=
+localStorage.getItem("nickname")||"";
+
+let team=
+localStorage.getItem("team")||"";
+
+loginBtn.onclick=login;
+
+if(employeeId && nickname && team){
+
+showGame();
+
+}
+
+async function login(){
+
+employeeId=
+document.getElementById(
+"employeeId"
+).value.trim();
+
+nickname=
+document.getElementById(
+"nickname"
+).value.trim();
+
+if(!employeeId||!nickname){
+
+alert("請輸入工號與暱稱");
+
+return;
+
+}
+
+const playerRef=
+ref(
+db,
+"players/"+employeeId
+);
+
+const playerSnap=
+await get(playerRef);
+
+if(playerSnap.exists()){
+
+alert("工號已登入");
+
+return;
+
+}
+
+const assignedTeam=
+await assignTeam();
+
+await set(playerRef,{
+
+employeeId,
+nickname,
+team:assignedTeam,
+correctCount:0,
+joinedAt:Date.now()
+
+});
+
+await runTransaction(
+ref(
+db,
+"teamCounts/"+assignedTeam
+),
+(v)=>(v||0)+1
+);
+
+team=assignedTeam;
+
+localStorage.setItem(
+"employeeId",
+employeeId
+);
+
+localStorage.setItem(
+"nickname",
+nickname
+);
+
+localStorage.setItem(
+"team",
+team
+);
+
+showGame();
+
+}
+
+async function assignTeam(){
+
+const snap=
+await get(
+ref(db,"teamCounts")
+);
+
+const c=snap.val()||{};
+
+const dk=c.DK||0;
+
+const sh=c.SH||0;
+
+if(dk<sh)return"DK";
+
+if(sh<dk)return"SH";
+
+return Math.random()<0.5
+?"DK":"SH";
+
+}
+
+function showGame(){
+
+loginBox.classList.add(
+"hidden"
+);
+
+gameBox.classList.remove(
+"hidden"
+);
+
+welcome.innerHTML=
+`${nickname}
+你是 ${team} 隊`;
+
+listenGame();
+
+}
+
+function listenGame(){
+
+onValue(
+ref(db,"gameState"),
+(snap)=>{
+
+const s=snap.val()||{};
+
+scoreBoard.innerHTML=
+
+`DK:${s.DKScore||0}
+SH:${s.SHScore||0}`;
+
+if(
+s.status==="login"
+){
+
+questionBox.innerHTML=
+"等待主持人開始";
+
+return;
+
+}
+
+if(
+s.status==="ended"
+){
+
+questionBox.innerHTML=
+"遊戲已結束";
+
+return;
+
+}
+
+questionBox.innerHTML=
+
+`第
+${s.currentQuestion}
+題開始`;
+
+}
+
+);
+
+}
+
+</script>
+
+</body>
+</html>
